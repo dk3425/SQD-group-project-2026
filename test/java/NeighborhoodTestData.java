@@ -19,19 +19,25 @@ class NeighborhoodTestData {
     }
 
     static RestaurantProcessor withRatings(Rating... rows) {
+        return withData(List.of(rows),
+                List.of(new Inspection("Basil", "Manhattan", "Oak St", "10001",
+                        "", "", "8", "A", "")));
+    }
+
+    // Same zip codes as withRatings, but the caller also chooses the inspections.
+    static RestaurantProcessor withData(List<Rating> ratingRows, List<Inspection> inspectionRows) {
         // giving processor data w/out file
         RatingReader ratings = new RatingReader("unused.csv") {
             @Override
             public List<Rating> readRatings() {
-                return List.of(rows);
+                return ratingRows;
             }
         };
 
         InspectionReader inspections = new InspectionReader("unused.csv") {
             @Override
             public List<Inspection> readInspections() {
-                return List.of(new Inspection("Basil", "Manhattan", "Oak St", "10001",
-                        "", "", "8", "A", ""));
+                return inspectionRows;
             }
         };
 

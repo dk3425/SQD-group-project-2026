@@ -2,6 +2,7 @@ package restaurant.ui;
 
 import restaurant.processor.RestaurantProcessor;
 import restaurant.common.Inspection;
+import restaurant.common.NeighborhoodReport;
 import restaurant.common.RestaurantSummary;
 
 import java.util.List;
@@ -130,12 +131,30 @@ public class UI {
         }
     }
 
+    public void doNeighborhoodReport(Scanner scanner) {
+        System.out.println("Enter a neighborhood name:");
+        String neighborhood = scanner.nextLine().trim();
+
+        if (neighborhood.isBlank()) {
+            System.out.println("No restaurants found");
+            return;
+        }
+
+        Optional<NeighborhoodReport> report = processor.getNeighborhoodReport(neighborhood);
+        if (!report.isPresent()) {
+            System.out.println("No restaurants found");
+        } else {
+            System.out.println(report.get());
+        }
+    }
+
     public void showMenu() {
         System.out.println("1: Show inspection for restaurant");
         System.out.println("2: Show restaurant info");
         System.out.println("3: Get restaurants in neighborhood");
         System.out.println("4: Search by neighborhood and cuisine");
         System.out.println("5: Best restaurants by cuisine in a neighborhood");
+        System.out.println("6: Neighborhood report");
         System.out.println("0: Exit");
     }
 
@@ -159,6 +178,8 @@ public class UI {
                     doNeighborhoodAndCuisine(scanner);
                 } else if (option == 5) {
                     doBestByCuisine(scanner);
+                } else if (option == 6) {
+                    doNeighborhoodReport(scanner);
                 } else if (option == 0) {
                     break;
                 } else {

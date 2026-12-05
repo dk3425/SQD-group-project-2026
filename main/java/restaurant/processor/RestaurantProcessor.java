@@ -1,6 +1,7 @@
 package restaurant.processor;
 
 import restaurant.common.Inspection;
+import restaurant.common.NeighborhoodReport;
 import restaurant.common.Rating;
 import restaurant.common.RestaurantSummary;
 import restaurant.common.ZipCode;
@@ -174,6 +175,100 @@ public class RestaurantProcessor {
             throw new IllegalStateException("Restaurants found but none have usable cuisine & rating.");
         }
         return best;
+    }
+
+    // Feature 3: Neighborhood Report
+    public Optional<NeighborhoodReport> getNeighborhoodReport(String neighborhood) {
+        // throws IllegalArgumentException for null/blank; matching ignores case and whitespace.
+        List<RestaurantSummary> local = getRestaurantsInNeighborhood(neighborhood);
+        if (local.isEmpty()) {
+            return Optional.empty();
+        }
+
+        // collect each column so one average() method can handle all three.
+        List<String> reviewRatings = new ArrayList<>();
+        List<String> inspectionScores = new ArrayList<>();
+        List<String> priceLevels = new ArrayList<>();
+        for (RestaurantSummary place : local) {
+            reviewRatings.add(place.rating);
+            inspectionScores.add(place.inspectionScore);
+            priceLevels.add(place.priceLevel);
+        }
+
+        return Optional.of(new NeighborhoodReport(
+                local.size(),
+                average(reviewRatings),
+                average(inspectionScores),
+                average(priceLevels),
+                mostCommonCuisines(local)));
+    }
+
+    /** Averages the values that are numbers; skips missing or non-numeric ones (e.g. "N/A"). */
+    private static Optional<Double> average(List<String> values) {
+        double total = 0;
+        int count = 0;
+
+        for (String value : values) {
+            if (value == null) {
+                continue;
+            }
+
+            double number;
+            try {
+                number = Double.parseDouble(value.trim());
+            } catch (NumberFormatException e) {
+                // e.g. "N/A" when a restaurant has no inspection
+                continue;
+            }
+            if (!Double.isFinite(number)) {
+                continue;
+            }
+
+            total += number;
+            count++;
+        }
+
+        // to prevent dividing by 0
+        if (count == 0) {
+            return Optional.empty();
+        }
+        return Optional.of(total / count);
+    }
+
+    /** Returns every cuisine tied for the highest count, alphabetically; "Italian" and "ITALIAN" count as one. */
+    private static List<String> mostCommonCuisines(List<RestaurantSummary> places) {
+        Map<String, Integer> counts = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+
+        for (RestaurantSummary place : places) {
+            if (place.cuisine == null || place.cuisine.isBlank()) {
+                continue;
+            }
+
+            String cuisine = place.cuisine.trim();
+            Integer soFar = counts.get(cuisine);
+            if (soFar == null) {
+                counts.put(cuisine, 1);
+            } else {
+                counts.put(cuisine, soFar + 1);
+            }
+        }
+
+        // keySet() is alphabetical, so the winners list comes out alphabetical too.
+        int highest = 0;
+        List<String> winners = new ArrayList<>();
+        for (String cuisine : counts.keySet()) {
+            int count = counts.get(cuisine);
+            if (count > highest) {
+                // new high --> start over
+                highest = count;
+                winners.clear();
+                winners.add(cuisine);
+            } else if (count == highest) {
+                // tie --> add another
+                winners.add(cuisine);
+            }
+        }
+        return winners;
     }
 
 }
