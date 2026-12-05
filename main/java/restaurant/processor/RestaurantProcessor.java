@@ -271,4 +271,37 @@ public class RestaurantProcessor {
         return winners;
     }
 
+    // Feature 4: Restaurants by Price Level
+    public List<RestaurantSummary> getRestaurantsByPriceLevel(String neighborhood, int maxPriceLevel) {
+        if (maxPriceLevel < 1 || maxPriceLevel > 4) {
+            throw new IllegalArgumentException("Price level must be between 1 and 4.");
+        }
+        // throws IllegalArgumentException for null/blank; already sorted by name.
+        List<RestaurantSummary> local = getRestaurantsInNeighborhood(neighborhood);
+
+        // highest level first; local is alphabetical, so each level stays alphabetical.
+        List<RestaurantSummary> matches = new ArrayList<>();
+        for (int level = maxPriceLevel; level >= 1; level--) {
+            for (RestaurantSummary place : local) {
+                if (parsePriceLevel(place.priceLevel) == level) {
+                    matches.add(place);
+                }
+            }
+        }
+        return matches;
+    }
+
+    /** Returns the price level as a whole number, or 0 if it is missing or not a number. */
+    private static int parsePriceLevel(String text) {
+        if (text == null) {
+            return 0;
+        }
+        try {
+            // unlike Double.parseDouble, Integer.parseInt does not ignore spaces
+            return Integer.parseInt(text.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
 }

@@ -148,6 +148,40 @@ public class UI {
         }
     }
 
+    public void doRestaurantsByPriceLevel(Scanner scanner) {
+        System.out.println("Enter a neighborhood name:");
+        String neighborhood = scanner.nextLine().trim();
+
+        if (neighborhood.isBlank()) {
+            System.out.println("No restaurants found");
+            return;
+        }
+
+        // keep asking until the price level is a whole number from 1 to 4.
+        int priceLevel;
+        while (true) {
+            System.out.println("Enter a maximum price level (1-4):");
+            try {
+                priceLevel = Integer.parseInt(scanner.nextLine().trim());
+            } catch (NumberFormatException e) {
+                priceLevel = 0; // not a whole number
+            }
+            if (priceLevel >= 1 && priceLevel <= 4) {
+                break;
+            }
+            System.out.println("Invalid selection");
+        }
+
+        List<RestaurantSummary> matches = processor.getRestaurantsByPriceLevel(neighborhood, priceLevel);
+        if (matches.isEmpty()) {
+            System.out.println("No restaurants found");
+        } else {
+            for (RestaurantSummary place : matches) {
+                System.out.println(place);
+            }
+        }
+    }
+
     public void showMenu() {
         System.out.println("1: Show inspection for restaurant");
         System.out.println("2: Show restaurant info");
@@ -155,6 +189,7 @@ public class UI {
         System.out.println("4: Search by neighborhood and cuisine");
         System.out.println("5: Best restaurants by cuisine in a neighborhood");
         System.out.println("6: Neighborhood report");
+        System.out.println("7: Restaurants by price level");
         System.out.println("0: Exit");
     }
 
@@ -180,6 +215,8 @@ public class UI {
                     doBestByCuisine(scanner);
                 } else if (option == 6) {
                     doNeighborhoodReport(scanner);
+                } else if (option == 7) {
+                    doRestaurantsByPriceLevel(scanner);
                 } else if (option == 0) {
                     break;
                 } else {
