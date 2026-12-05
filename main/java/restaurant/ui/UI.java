@@ -5,6 +5,7 @@ import restaurant.common.Inspection;
 import restaurant.common.RestaurantSummary;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Scanner;
 
@@ -82,8 +83,60 @@ public class UI {
         }
     }
 
-    public void showMenu(){
-        System.out.println("1: Show inspection for restaurant\n2: Show restaurant info\n3: Get restaurants in neighborhood\n0: Exit");
+    public void doNeighborhoodAndCuisine(Scanner scanner) {
+        System.out.println("Enter a neighborhood's name:");
+        String neighborhood = scanner.nextLine().trim();
+        System.out.println("Enter a cuisine:");
+        String cuisine = scanner.nextLine().trim();
+
+        if (neighborhood.isBlank() || cuisine.isBlank()) {
+            System.out.println("No restaurants found");
+            return;
+        }
+
+        List<RestaurantSummary> matches = processor.getRestaurantsByNeighborhoodAndCuisine(neighborhood, cuisine);
+
+        if (matches.isEmpty()) {
+            System.out.println("No restaurants found");
+        }
+        for (RestaurantSummary place : matches) {
+            System.out.println(place);  // RestaurantSummary already has a toString()
+        }
+    }
+
+    public void doBestByCuisine(Scanner scanner) {
+        System.out.println("Enter a neighborhood name:");
+        String neighborhood = scanner.nextLine().trim();
+
+        if (neighborhood.isBlank()) {
+            System.out.println("No restaurants found");
+            return;
+        }
+
+        try {
+            Map<String, List<RestaurantSummary>> best = processor.getBestByCuisineInNeighborhood(neighborhood);
+
+            if (best.isEmpty()) {
+                System.out.println("No restaurants found");
+            }
+            for (String cuisine : best.keySet()) {
+                System.out.println(cuisine + ":");
+                for (RestaurantSummary winner : best.get(cuisine)) {
+                    System.out.println(winner);
+                }
+            }
+        } catch (IllegalStateException e) {
+            System.out.println(e.getMessage());
+        }
+    }
+
+    public void showMenu() {
+        System.out.println("1: Show inspection for restaurant");
+        System.out.println("2: Show restaurant info");
+        System.out.println("3: Get restaurants in neighborhood");
+        System.out.println("4: Search by neighborhood and cuisine");
+        System.out.println("5: Best restaurants by cuisine in a neighborhood");
+        System.out.println("0: Exit");
     }
 
     public void start() {
@@ -100,9 +153,13 @@ public class UI {
                     doInspectionForRestaurant(scanner);
                 } else if (option == 2){
                     doRestaurantInfo(scanner);
-                } else if (option == 3){
+                } else if (option == 3) {
                     doRestaurantsInNeighborhood(scanner);
-                } else if (option == 0){
+                } else if (option == 4) {
+                    doNeighborhoodAndCuisine(scanner);
+                } else if (option == 5) {
+                    doBestByCuisine(scanner);
+                } else if (option == 0) {
                     break;
                 } else {
                     System.out.println("Invalid selection");

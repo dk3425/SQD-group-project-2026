@@ -112,5 +112,68 @@ public class RestaurantProcessor {
 
     }
 
+    public List<RestaurantSummary> getRestaurantsByNeighborhoodAndCuisine(String neighborhood, String cuisine) {
+        requireNonBlank(cuisine, "Cuisine");
+
+        // pre-checks neighborhood + sorts summaries by name.
+        List<RestaurantSummary> local = getRestaurantsInNeighborhood(neighborhood);
+        List<RestaurantSummary> matches = new ArrayList<>();
+
+        for (RestaurantSummary place : local) {
+            if (sameText(place.cuisine, cuisine)) {
+                matches.add(place);
+            }
+        }
+        return matches;
+    }
+
+    public Map<String, List<RestaurantSummary>> getBestByCuisineInNeighborhood(String neighborhood) {
+        List<RestaurantSummary> local = getRestaurantsInNeighborhood(neighborhood);
+
+        // ex: "Italian" and "ITALIAN" in one list; cuisines printed alphabet order.
+        Map<String, List<RestaurantSummary>> best = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+
+        for (RestaurantSummary place : local) {
+            if (place.cuisine == null || place.cuisine.isBlank() || place.rating == null) {
+                continue;
+            }
+
+            double score;
+            try {
+                score = Double.parseDouble(place.rating);
+            } catch (NumberFormatException e) {
+                // if rows from reader have text where score should be
+                continue;
+            }
+            if (!Double.isFinite(score)) {
+                continue;
+            }
+
+            String cuisine = place.cuisine.trim();
+            List<RestaurantSummary> winners = best.get(cuisine);
+
+            if (winners == null) {
+                winners = new ArrayList<>();
+                best.put(cuisine, winners);
+            } else {
+                // everyone on list has same score, check the first.
+                double bestScore = Double.parseDouble(winners.get(0).rating);
+                if (score < bestScore) {
+                    continue;
+                }
+                if (score > bestScore) {
+                    winners.clear();
+                }
+            }
+
+            // new high --> start over. tie adds another
+            winners.add(place);
+        }
+
+        if (!local.isEmpty() && best.isEmpty()) {
+            throw new IllegalStateException("Restaurants found but none have usable cuisine & rating.");
+        }
+        return best;
+    }
 
 }
