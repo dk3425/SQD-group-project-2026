@@ -189,6 +189,7 @@ public class UI {
         System.out.println("6: Neighborhood report");
         System.out.println("7: Restaurants by price level");
         System.out.println("8: Top N restaurants by inspection grade and rating");
+        System.out.println("9: Restaurants by cuisine");
         System.out.println("0: Exit");
     }
 
@@ -218,7 +219,9 @@ public class UI {
                     doRestaurantsByPriceLevel(scanner);
                 } else if (option == 8) {
                     doTopNRestaurants(scanner);
-                } else if (option == 0) {
+                }else if (option ==9){
+                    doRestaurantsByCuisine(scanner);
+                }else if (option == 0) {
                     break;
                 } else {
                     System.out.println("Invalid selection");
@@ -299,6 +302,37 @@ public class UI {
             matches.forEach(r -> System.out.println(r));
         }
     }
+
+
+    //Phase 2 Part 2.1 Feature 6
+    public void doRestaurantsByCuisine(Scanner scanner) {
+        System.out.println("Enter a cuisine type: ");
+        String cuisine = scanner.nextLine().trim();
+
+        //handle blank cuisine input
+        if (cuisine.isBlank()) {
+            System.out.println("No restaurants found");
+            return;
+        }
+
+        //retrieve matching restaurants
+        Map<String, List<RestaurantSummary>> matches =
+                processor.getRestaurantsByCuisine(cuisine);
+
+        //display results
+        if (matches.isEmpty()) {
+            System.out.println("No restaurants found");
+        } else {
+            for (String neighborhood : matches.keySet()) {
+                System.out.println(neighborhood + ":");
+
+                for (RestaurantSummary place : matches.get(neighborhood)) {
+                    System.out.println(place);
+                }
+            }
+        }
+    }
+
 
 }
 

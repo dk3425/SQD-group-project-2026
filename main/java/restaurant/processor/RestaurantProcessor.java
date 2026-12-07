@@ -369,4 +369,53 @@ public class RestaurantProcessor {
         return matches;
     }
 
+    //Phase 2 Part 2.1: Feature 6: Restaurants by Cuisine
+    public Map<String, List<RestaurantSummary>> getRestaurantsByCuisine(String cuisine){
+        requireNonBlank(cuisine, "Cuisine");
+
+        //Zip code and neighborhood
+        Map<String, String> neighborhoods = new HashMap<>();
+
+        for (ZipCode z : zipCodes) {
+            if (z.zip != null && !z.zip.isBlank()
+                    && z.neighborhood != null && !z.neighborhood.isBlank()) {
+                neighborhoods.put(z.zip.trim(), z.neighborhood.trim());
+            }
+        }
+
+        //find results
+        Map<String, List<RestaurantSummary>> matches =
+                new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+
+        for (Rating r : ratings) {
+            if (!sameText(r.cuisine, cuisine)) {
+                continue;
+            }
+
+            String neighborhood = neighborhoods.get(
+                    r.zip == null ? "" : r.zip.trim());
+
+            if (neighborhood == null) {
+                neighborhood = "Unknown neighborhood";
+            }
+
+            if (!matches.containsKey(neighborhood)) {
+                matches.put(neighborhood, new ArrayList<>());
+            }
+
+            matches.get(neighborhood).add(buildSummary(r));
+        }
+
+        //sort restaurants within each neighborhood
+        for (List<RestaurantSummary> places : matches.values()) {
+            places.sort((a, b) ->
+                    a.restaurant.compareToIgnoreCase(b.restaurant));
+        }
+
+
+
+        return matches;
+    }
+
+
 }
