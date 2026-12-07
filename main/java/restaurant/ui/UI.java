@@ -1,14 +1,12 @@
 package restaurant.ui;
 
+import restaurant.common.Rating;
 import restaurant.processor.RestaurantProcessor;
 import restaurant.common.Inspection;
 import restaurant.common.NeighborhoodReport;
 import restaurant.common.RestaurantSummary;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Scanner;
+import java.util.*;
 
 public class UI {
     private RestaurantProcessor processor;
@@ -190,6 +188,7 @@ public class UI {
         System.out.println("5: Best restaurants by cuisine in a neighborhood");
         System.out.println("6: Neighborhood report");
         System.out.println("7: Restaurants by price level");
+        System.out.println("8: Top N restaurants by inspection grade and rating");
         System.out.println("0: Exit");
     }
 
@@ -217,6 +216,8 @@ public class UI {
                     doNeighborhoodReport(scanner);
                 } else if (option == 7) {
                     doRestaurantsByPriceLevel(scanner);
+                } else if (option == 8) {
+                    doTopNRestaurants(scanner);
                 } else if (option == 0) {
                     break;
                 } else {
@@ -228,5 +229,76 @@ public class UI {
         }
 
     }
+    //Phase 2 Part 2.1 Feature 5
+    public void doTopNRestaurants(Scanner scanner) {
+        System.out.println("Enter a neighborhood name: ");
+        String neighborhood = scanner.nextLine().trim();
+
+        if (neighborhood.isBlank()) {
+            System.out.println("No restaurants found");
+            return;
+        }
+
+        // Get minimum review rating
+        float minRating;
+        while (true) {
+            System.out.println("Enter a minimum review rating (0-5): ");
+
+            try {
+                minRating = Float.parseFloat(scanner.nextLine().trim());
+
+                if (Float.isFinite(minRating) && minRating >= 0 && minRating <= 5) {
+                    break;
+                }
+            } catch (NumberFormatException e) {
+                // Invalid numerical input
+            }
+
+            System.out.println("Invalid selection");
+        }
+
+        // Get minimum inspection grade
+        String minGrade;
+        while (true) {
+            System.out.println("Enter a minimum inspection grade (A, B, or C): ");
+            minGrade = scanner.nextLine().trim().toUpperCase(Locale.ROOT);
+
+            if (minGrade.equals("A") || minGrade.equals("B") || minGrade.equals("C")) {
+                break;
+            }
+
+            System.out.println("Invalid selection");
+        }
+
+        // Get number of restaurants
+        int n;
+        while (true) {
+            System.out.println("Enter the number of restaurants to display: ");
+
+            try {
+                n = Integer.parseInt(scanner.nextLine().trim());
+
+                if (n > 0) {
+                    break;
+                }
+            } catch (NumberFormatException e) {
+                // Invalid integer input
+            }
+
+            System.out.println("Invalid selection");
+        }
+
+        // Retrieve matching restaurants
+        List<RestaurantSummary> matches =
+                processor.getTopNRestaurants(neighborhood, minRating, minGrade, n);
+
+        // Display results
+        if (matches.isEmpty()) {
+            System.out.println("No restaurants found");
+        } else {
+            matches.forEach(r -> System.out.println(r));
+        }
+    }
+
 }
 

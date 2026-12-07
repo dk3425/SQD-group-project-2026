@@ -304,4 +304,69 @@ public class RestaurantProcessor {
         }
     }
 
+    //Phase 2 Part 2.1: Feature 5: Top N Restaurants by Inspection Grade and Rating
+    public List<RestaurantSummary> getTopNRestaurants(
+            String neighborhood, float minRating, String minGrade, int n
+    ){
+        //check args are valid
+        requireNonBlank(neighborhood, "Neighborhood");
+
+        if (!Float.isFinite(minRating) || minRating < 0 || minRating > 5) {
+            throw new IllegalArgumentException("Rating must be between 0 and 5.");
+        }
+
+        requireNonBlank(minGrade, "Inspection grade");
+        minGrade = minGrade.trim().toUpperCase(Locale.ROOT);
+
+        if (!minGrade.equals("A") && !minGrade.equals("B") && !minGrade.equals("C")) {
+            throw new IllegalArgumentException("Inspection grade must be A, B, or C.");
+        }
+
+        if (n <= 0) {
+            throw new IllegalArgumentException("Number of restaurants must be positive.");
+        }
+
+        //retrieve and review restaurants
+        List<RestaurantSummary> local = getRestaurantsInNeighborhood(neighborhood);
+        List<RestaurantSummary> matches = new ArrayList<>();
+        for (RestaurantSummary place : local) {
+            //check rating requirements
+            if (place.rating == null) {
+                continue;
+            }
+
+            float rating;
+            try {
+                rating = Float.parseFloat(place.rating);
+            } catch (NumberFormatException e) {
+                continue;
+            }
+
+            if (!Float.isFinite(rating) || rating < minRating || rating > 5) {
+                continue;
+            }
+
+            //check grade requirements
+            String grade = place.inspectionGrade.trim().toUpperCase(Locale.ROOT);
+
+            if (!grade.equals("A") && !grade.equals("B") && !grade.equals("C")) {
+                continue;
+            }
+
+            if (grade.compareTo(minGrade) > 0) {
+                continue;
+            }
+
+            //add restaurant (meets requirements)
+            matches.add(place);
+
+            if (matches.size() == n) {
+                break;
+            }
+
+
+        }
+        return matches;
+    }
+
 }
