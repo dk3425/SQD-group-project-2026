@@ -16,14 +16,20 @@ import javax.swing.border.MatteBorder;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableCellRenderer;
 import java.awt.*;
+import java.awt.geom.Path2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.BaseMultiResolutionImage;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Graphical interface for the restaurant app (Phase 2, Part 2.3).
@@ -58,6 +64,13 @@ public class AppGUI {
     private static final Color BAND = new Color(0xEEF2F7);      // group heading rows in tables
     private static final Color SELECTED_ROW = new Color(0xE4EDF9);
 
+    // Three New York touches: subway-line bullets in the sidebar and taxi-yellow rating stars.
+    private static final Color SUBWAY_RED = new Color(0xEE352E);     // the 1, 2 and 3 trains
+    private static final Color SUBWAY_GREEN = new Color(0x00933C);   // the 4, 5 and 6 trains
+    private static final Color TAXI_YELLOW = new Color(0xF7B500);
+    private static final Color STAR_EMPTY = new Color(0xD5DAE1);
+    private static final Color DOLLAR_FADED = new Color(0xC3CAD3);
+
     private static final String FAMILY = fontFamily();
     private static final Font TITLE = new Font(FAMILY, Font.BOLD, 24);
     private static final Font HEADING = new Font(FAMILY, Font.BOLD, 18);
@@ -80,8 +93,18 @@ public class AppGUI {
     // Table columns, in the same order as RestaurantSummary.toString().
     private static final String[] COLUMNS =
             {"Restaurant", "Street", "Zip", "Cuisine", "Rating", "Price level", "Grade", "Score"};
-    private static final int[] COLUMN_WIDTHS = {250, 190, 64, 170, 66, 90, 64, 62};
+    private static final int[] COLUMN_WIDTHS = {240, 170, 62, 150, 122, 86, 60, 58};
+    // Narrowest each column may get; the three text columns (0 = no limit) give up space first.
+    private static final int[] COLUMN_MIN_WIDTHS = {0, 0, 62, 0, 118, 84, 56, 54};
+    private static final int RATING_COLUMN = 4;
+    private static final int PRICE_COLUMN = 5;
     private static final int GRADE_COLUMN = 6;
+    private static final int SCORE_COLUMN = 7;
+
+    // Length of each part of the grade-card "stamp" animation, in milliseconds.
+    private static final int STAMP_DROP = 200;
+    private static final int STAMP_SETTLE = 140;
+    private static final int STAMP_SHAKE = 360;
 
     private final RestaurantProcessor processor;
     private final JFrame frame = new JFrame("NYC Restaurants");
@@ -91,6 +114,8 @@ public class AppGUI {
     private final List<JButton> navButtons = new ArrayList<>();
     private JButton selectedNav;
     private JTextField firstInvalid;   // first field that failed validation in the current search
+    private final Map<String, Icon> cellIcons = new HashMap<>();   // star bars and dollar signs, each drawn once
+    private Runnable finishStamp;      // ends the stamp animation; null when none is playing
 
     // ------------------------------------------------------------------
     // Startup
@@ -272,12 +297,13 @@ public class AppGUI {
         screen.add(results, BorderLayout.CENTER);
         content.add(screen, key);
 
-        // The sidebar entry: an optional number column, then the title (which may run to two lines).
-        String label = number == null
-                ? "<html>" + sidebarTitle + "</html>"
-                : "<html><table cellpadding='0' cellspacing='0'><tr><td valign='top' width='20'>" + number
-                        + "</td><td>" + sidebarTitle + "</td></tr></table></html>";
-        JButton nav = new JButton(label);
+        // The sidebar entry. A new feature shows its number as a subway-style bullet; the title may run to two lines.
+        JButton nav = new JButton("<html>" + sidebarTitle + "</html>");
+        if (number != null) {
+            nav.setIcon(subwayBullet(number));
+            nav.setIconTextGap(10);
+            nav.setVerticalTextPosition(SwingConstants.TOP);   // keeps the bullet beside the first line
+        }
         nav.setName("nav." + key);
         nav.putClientProperty("kind", "nav");
         nav.putClientProperty("screen", key);
@@ -298,6 +324,7 @@ public class AppGUI {
     }
 
     private void select(JButton nav) {
+        cancelStamp();
         selectedNav = nav;
         cards.show(content, (String) nav.getClientProperty("screen"));
         for (JButton button : navButtons) {
@@ -330,13 +357,13 @@ public class AppGUI {
             }
 
             Inspection inspection = found.get();
-            showCard(results, detailCard(inspection.grade, inspection.restaurant,
+            showDetail(results, inspection.grade, inspection.restaurant,
                     inspection.street + ", " + inspection.borough + " " + inspection.zip,
                     new String[][] {
                             {"Score", inspection.score},
                             {"Grade date", inspection.gradeDate},
                             {"Critical flag", inspection.flag},
-                            {"Violation", inspection.violation}}));
+                            {"Violation", inspection.violation}});
         });
 
         addScreen("inspection", null, "Inspection for restaurant", "Inspection for restaurant",
@@ -363,13 +390,13 @@ public class AppGUI {
             }
 
             RestaurantSummary summary = found.get();
-            showCard(results, detailCard(summary.inspectionGrade, summary.restaurant,
+            showDetail(results, summary.inspectionGrade, summary.restaurant,
                     summary.street + ", " + summary.zip,
                     new String[][] {
                             {"Cuisine", summary.cuisine},
                             {"Review rating", summary.rating},
                             {"Price level", summary.priceLevel},
-                            {"Inspection score", summary.inspectionScore}}));
+                            {"Inspection score", summary.inspectionScore}});
         });
 
         addScreen("info", null, "Restaurant info", "Restaurant info",
@@ -680,6 +707,7 @@ public class AppGUI {
 
     /** Runs one search: clears old errors, shows any exception from the processor as a message. */
     private void search(JPanel form, JPanel results, Runnable search) {
+        cancelStamp();
         firstInvalid = null;
         for (Component component : form.getComponents()) {
             if (component instanceof JTextField) {
@@ -890,6 +918,9 @@ public class AppGUI {
         table.setIntercellSpacing(new Dimension(0, 1));
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         for (int column = 0; column < COLUMNS.length; column++) {
+            if (COLUMN_MIN_WIDTHS[column] > 0) {
+                table.getColumnModel().getColumn(column).setMinWidth(COLUMN_MIN_WIDTHS[column]);
+            }
             table.getColumnModel().getColumn(column).setPreferredWidth(COLUMN_WIDTHS[column]);
         }
 
@@ -914,6 +945,7 @@ public class AppGUI {
         JLabel textCell = new JLabel();
         textCell.setOpaque(true);
         textCell.setBorder(new EmptyBorder(0, 10, 0, 10));
+        textCell.setIconTextGap(7);
 
         JLabel tile = gradeTile(24);
         JPanel tileCell = new JPanel(new GridBagLayout());   // centers the tile in the cell
@@ -930,8 +962,13 @@ public class AppGUI {
                 return tileCell;
             }
 
-            textCell.setText(shown);
-            textCell.setToolTipText(shown.isEmpty() ? null : shown);
+            // A rating gets a bar of stars beside its number; a price level is shown as dollar signs.
+            Icon picture = heading ? null : cellIcon(column, shown);
+            boolean price = picture != null && column == PRICE_COLUMN;
+            textCell.setIcon(picture);
+            textCell.setText(price ? "" : shown);
+            textCell.setToolTipText(shown.isEmpty() ? null : price ? "Price level " + shown
+                    : picture != null ? shown + " out of 5" : shown);
             textCell.setBackground(background);
             textCell.setFont(heading && column == 0 ? CELL_BOLD : CELL);
             textCell.setForeground(heading && column > 0 || column == GRADE_COLUMN ? MUTED : INK);
@@ -940,34 +977,123 @@ public class AppGUI {
         };
     }
 
-    /** Numbers line up on the right, the grade sits in the middle, everything else starts on the left. */
+    /** The score lines up on the right, the grade sits in the middle, everything else starts on the left. */
     private static int alignment(int column) {
         if (column == GRADE_COLUMN) {
             return SwingConstants.CENTER;
         }
-        return column == 4 || column == 5 || column == 7 ? SwingConstants.RIGHT : SwingConstants.LEFT;
+        return column == SCORE_COLUMN ? SwingConstants.RIGHT : SwingConstants.LEFT;
+    }
+
+    /** The picture for a rating or price-level cell, or null when the cell should stay as plain text. */
+    private Icon cellIcon(int column, String value) {
+        if (column != RATING_COLUMN && column != PRICE_COLUMN) {
+            return null;
+        }
+        String key = column + ":" + value;
+        if (!cellIcons.containsKey(key)) {
+            Icon picture = null;
+            try {
+                if (column == RATING_COLUMN) {
+                    float rating = Float.parseFloat(value.trim());
+                    picture = rating >= 0 && rating <= 5 ? starBar(rating) : null;
+                } else {
+                    int level = Integer.parseInt(value.trim());
+                    picture = level >= 1 && level <= 4 ? dollarSigns(level) : null;
+                }
+            } catch (NumberFormatException e) {
+                // Not a number (a few rows of the data file are like this): the cell keeps its text.
+            }
+            cellIcons.put(key, picture);
+        }
+        return cellIcons.get(key);
+    }
+
+    /** Five stars, filled in taxi yellow up to the rating: 3.5 fills three and a half of them. */
+    private static Icon starBar(float rating) {
+        int star = 12;
+        int gap = 2;
+        return icon(5 * star + 4 * gap, star, g -> {
+            for (int i = 0; i < 5; i++) {
+                int x = i * (star + gap);
+                Path2D shape = starShape(x, star);
+                g.setColor(STAR_EMPTY);
+                g.fill(shape);
+                double filled = Math.max(0, Math.min(1, rating - i));   // how much of this star is yellow
+                g.setClip(new Rectangle2D.Double(x, 0, star * filled, star));
+                g.setColor(TAXI_YELLOW);
+                g.fill(shape);
+                g.setClip(null);
+            }
+        });
+    }
+
+    /** The outline of a five-pointed star, as wide as size, with its left edge at x. */
+    private static Path2D starShape(double x, double size) {
+        double outer = size * 0.526;
+        double inner = outer * 0.46;
+        Path2D star = new Path2D.Double();
+        for (int corner = 0; corner < 10; corner++) {   // tips and inner corners take turns around the middle
+            double radius = corner % 2 == 0 ? outer : inner;
+            double angle = Math.toRadians(-90 + 36 * corner);
+            double cornerX = x + size / 2 + radius * Math.cos(angle);
+            double cornerY = size * 0.55 + radius * Math.sin(angle);
+            if (corner == 0) {
+                star.moveTo(cornerX, cornerY);
+            } else {
+                star.lineTo(cornerX, cornerY);
+            }
+        }
+        star.closePath();
+        return star;
+    }
+
+    /** Four dollar signs, the first ones dark and the rest faded: level 2 reads as two dark, two faded. */
+    private static Icon dollarSigns(int level) {
+        FontMetrics metrics = new JLabel().getFontMetrics(CELL_BOLD);
+        int step = metrics.charWidth('$') + 1;
+        return icon(4 * step, metrics.getHeight(), g -> {
+            g.setFont(CELL_BOLD);
+            for (int i = 0; i < 4; i++) {
+                g.setColor(i < level ? INK : DOLLAR_FADED);
+                g.drawString("$", i * step, metrics.getAscent());
+            }
+        });
     }
 
     // ------------------------------------------------------------------
     // Cards: one inspection, one restaurant, or a neighborhood report
     // ------------------------------------------------------------------
 
+    /** Shows one restaurant as a card and stamps its inspection grade onto it. */
+    private void showDetail(JPanel results, String grade, String name, String address, String[][] rows) {
+        String letter = grade == null || grade.trim().isEmpty() ? "–" : grade.trim();
+        JLabel tile = gradeTile(108);
+        tile.setName("grade");
+        showGrade(tile, letter, 4, new Font(FAMILY, Font.BOLD, letter.length() == 1 ? 64 : 28));
+
+        showCard(results, detailCard(tile, name, address, rows));
+        stamp(tile, letter.equalsIgnoreCase("C"));
+    }
+
     /** A large grade card on the left; name, address and labeled values on the right. */
-    private JPanel detailCard(String grade, String name, String address, String[][] rows) {
+    private JPanel detailCard(JLabel tile, String name, String address, String[][] rows) {
         JPanel card = new JPanel(new GridBagLayout());
         card.setBackground(PAPER);
         GridBagConstraints at = new GridBagConstraints();
         at.anchor = GridBagConstraints.NORTHWEST;
 
-        String letter = grade == null || grade.trim().isEmpty() ? "–" : grade.trim();
-        JLabel tile = gradeTile(108);
-        tile.setName("grade");
-        showGrade(tile, letter, 4, new Font(FAMILY, Font.BOLD, letter.length() == 1 ? 64 : 28));
+        // The grade card sits in a slot of fixed size, so nothing moves while the stamp animation hides it.
+        JPanel slot = new JPanel(new BorderLayout());
+        slot.setBackground(PAPER);
+        slot.setPreferredSize(tile.getPreferredSize());
+        slot.setMinimumSize(tile.getPreferredSize());
+        slot.add(tile);
         JLabel caption = text("Inspection grade", SMALL, MUTED);
         caption.setHorizontalAlignment(SwingConstants.CENTER);
         JPanel placard = new JPanel(new BorderLayout(0, 8));
         placard.setBackground(PAPER);
-        placard.add(tile, BorderLayout.CENTER);
+        placard.add(slot, BorderLayout.CENTER);
         placard.add(caption, BorderLayout.SOUTH);
 
         at.gridx = 0;
@@ -1066,6 +1192,149 @@ public class AppGUI {
 
     private static boolean isLetter(String text) {
         return text.length() == 1 && Character.isLetter(text.charAt(0));
+    }
+
+    // ------------------------------------------------------------------
+    // The stamp: the large grade card lands on the page like an
+    // inspector's stamp. A C grade also wobbles after it lands.
+    // ------------------------------------------------------------------
+
+    /**
+     * Plays the animation for a grade card that has just been put on screen. While it plays, the real
+     * card is hidden and a picture of it is drawn on a see-through layer above the window, where it can
+     * be larger than its slot. When it ends, the picture is removed and the real card is shown.
+     */
+    private void stamp(JLabel tile, boolean wobble) {
+        int size = tile.getPreferredSize().width;
+        int room = size * 2;   // each frame is twice the card's size, so the oversized card fits inside it
+        Container slot = tile.getParent();
+        JLayeredPane layer = frame.getLayeredPane();
+        JLabel picture = new JLabel();
+        layer.add(picture, JLayeredPane.DRAG_LAYER);
+        tile.setSize(size, size);
+        tile.setVisible(false);
+
+        // One picture of the finished card. Every frame draws this picture larger, smaller or tilted,
+        // so the card itself is only ever drawn upright and at its real size. The clear one-pixel
+        // margin around it keeps its edges smooth when the picture is tilted.
+        Icon card = icon(size + 2, size + 2, g -> {
+            g.translate(1, 1);
+            tile.print(g);
+        });
+
+        long start = System.currentTimeMillis();
+        int length = STAMP_DROP + STAMP_SETTLE + (wobble ? STAMP_SHAKE : 0);
+        Timer timer = new Timer(15, null);   // one frame every 15 milliseconds
+        finishStamp = () -> {
+            timer.stop();
+            layer.remove(picture);
+            layer.repaint();
+            tile.setVisible(true);
+            finishStamp = null;
+        };
+        timer.addActionListener(frameDue -> {
+            long now = System.currentTimeMillis() - start;
+            if (now >= length || !slot.isShowing()) {
+                cancelStamp();
+                return;
+            }
+            double scale = stampScale(now);
+            double tilt = stampTilt(now);
+            float opacity = Math.min(1f, 3f * now / STAMP_DROP);   // fades in over the first third of the drop
+
+            Point corner = SwingUtilities.convertPoint(slot, 0, 0, layer);
+            picture.setBounds(corner.x - (room - size) / 2, corner.y - (room - size) / 2, room, room);
+            picture.setIcon(icon(room, room, g -> {
+                g.translate(room / 2.0, room / 2.0);   // turn and resize around the middle of the card
+                g.rotate(Math.toRadians(tilt));
+                g.scale(scale, scale);
+                g.setComposite(AlphaComposite.SrcOver.derive(opacity));
+                card.paintIcon(null, g, -size / 2 - 1, -size / 2 - 1);
+            }));
+        });
+        timer.start();
+    }
+
+    /** Ends a stamp animation that is still playing, so the real grade card is back before anything changes. */
+    private void cancelStamp() {
+        if (finishStamp != null) {
+            finishStamp.run();
+        }
+    }
+
+    /** The card's size, where 1 is its real size: it shrinks as it comes down, then squashes a little on landing. */
+    private static double stampScale(long now) {
+        if (now < STAMP_DROP) {
+            return 1 + 0.55 * (1 - fallen(now));
+        }
+        if (now < STAMP_DROP + STAMP_SETTLE) {
+            // Dips quickly to 95% a quarter of the way through, then eases back so it is at rest well before the end.
+            double settled = (double) (now - STAMP_DROP) / STAMP_SETTLE;
+            return 1 - 0.05 * 9.48 * settled * Math.pow(1 - settled, 3);
+        }
+        return 1;
+    }
+
+    /** The card's tilt in degrees: it straightens as it comes down, and a C grade wobbles after landing. */
+    private static double stampTilt(long now) {
+        if (now < STAMP_DROP) {
+            return -7 * (1 - fallen(now));
+        }
+        double shaken = (double) (now - STAMP_DROP - STAMP_SETTLE) / STAMP_SHAKE;
+        if (shaken > 0) {
+            // Three swings from side to side, each smaller than the last, fading to nothing by the end.
+            return 4.5 * (1 - shaken) * (1 - shaken) * Math.sin(shaken * 6 * Math.PI);
+        }
+        return 0;
+    }
+
+    /** How far the card has come down: 0 at the start, 1 on landing. Squared, so it speeds up as it falls. */
+    private static double fallen(long now) {
+        double part = (double) now / STAMP_DROP;
+        return part * part;
+    }
+
+    // ------------------------------------------------------------------
+    // Small pictures drawn in code: subway bullets, stars, dollar signs
+    // and the frames of the stamp animation
+    // ------------------------------------------------------------------
+
+    /**
+     * Draws a small picture and wraps it as an icon. The picture is drawn twice, at normal and at
+     * double size, and Java uses whichever suits the screen, so it stays sharp on high-resolution displays.
+     */
+    private static Icon icon(int width, int height, Consumer<Graphics2D> painter) {
+        BufferedImage[] sizes = new BufferedImage[2];
+        for (int i = 0; i < sizes.length; i++) {
+            int zoom = i + 1;
+            sizes[i] = new BufferedImage(width * zoom, height * zoom, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = sizes[i].createGraphics();
+            g.scale(zoom, zoom);
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            painter.accept(g);
+            g.dispose();
+        }
+        return new ImageIcon(new BaseMultiResolutionImage(sizes[0], sizes[1]));
+    }
+
+    /** A numbered circle like a subway line's bullet: red for the 1, 2 and 3 trains, green for the 4, 5 and 6. */
+    private static Icon subwayBullet(String number) {
+        int size = 22;
+        Color line = Integer.parseInt(number) <= 3 ? SUBWAY_RED : SUBWAY_GREEN;
+        return icon(size, size, g -> {
+            g.setColor(line);
+            g.fillOval(0, 0, size, size);
+
+            // Center the digit on its drawn shape, which looks more even in a circle than centering its text box.
+            g.setColor(Color.WHITE);
+            g.setFont(SMALL_BOLD.deriveFont(13f));
+            Rectangle2D digit = g.getFont().createGlyphVector(g.getFontRenderContext(), number).getVisualBounds();
+            g.drawString(number, (float) ((size - digit.getWidth()) / 2 - digit.getX()),
+                    (float) ((size - digit.getHeight()) / 2 - digit.getY()));
+        });
     }
 
     // ------------------------------------------------------------------

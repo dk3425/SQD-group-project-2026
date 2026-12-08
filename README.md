@@ -47,6 +47,10 @@ java -cp target/classes restaurant.Main
   puts the cursor back in it. Fix the entry and run the search again.
 - A search with no matches shows "No data found" (original features) or
   "No restaurants found" (new features).
+- In a table of restaurants, the rating shows as stars beside its number and the
+  price level shows as dollar signs: `$$` is price level 2.
+- A restaurant's inspection grade is stamped onto its card when the result
+  appears. A grade C card wobbles after it lands.
 
 ## Demo walkthrough
 
@@ -61,12 +65,14 @@ error case.
 | 1 Search by neighborhood and cuisine | `central harlem` and `pizza` | 8 restaurants, A to Z | cuisine `Klingon` | No restaurants found |
 | 2 Best restaurants by cuisine in neighborhood | `Central Harlem` | 39 cuisines; American lists two tied at 4.8 | `Nowhere` | No restaurants found |
 | 3 Neighborhood report | `Central Harlem` | 193 restaurants, averages 3.95 / 13.77 / 2.05, most common cuisine American | `Nowhere` | No restaurants found |
-| 4 Restaurants by price level | `Central Harlem` and `2` | 146 restaurants, level 2 first, then level 1 | price level `abc`, then `5` | Invalid selection |
+| 4 Restaurants by price level | `Central Harlem` and `2` | 146 restaurants, `$$` (level 2) first, then `$` (level 1) | price level `abc`, then `5` | Invalid selection |
 | 5 Top N restaurants by inspection grade and rating | `Central Harlem`, `4.5`, `b`, `5` | 5 restaurants, each rated 4.5 or higher with grade A or B | `nope`, `Q`, `0` | Invalid selection under all three fields |
 | 6 Restaurants by cuisine | `pizza` | 43 neighborhoods, 1,095 restaurants, grouped by neighborhood | `Klingon` | No restaurants found |
 
 One more case for feature 5: `Central Harlem`, `5.0`, `A`, `3` gives
 "No restaurants found", because no restaurant there has a 5.0 rating and an A grade.
+
+To show the grade C wobble, look up `bklyn pizza` under "Inspection for restaurant".
 
 ## Project layout
 
